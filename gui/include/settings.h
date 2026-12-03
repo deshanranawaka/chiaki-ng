@@ -733,7 +733,11 @@ class Settings : public QObject
 
 		static QString GetChiakiControllerButtonName(int);
 		void SetControllerButtonMapping(int, Qt::Key);
+		// Optional second key per button. Passing Qt::Key(0) removes it.
+		void SetControllerButtonSecondaryMapping(int, Qt::Key);
 		QMap<int, Qt::Key> GetControllerMapping();
+		// Only buttons that have a second key are in the returned map.
+		QMap<int, Qt::Key> GetControllerSecondaryMapping();
 		QMap<Qt::Key, int> GetControllerMappingForDecoding();
 
 	signals:

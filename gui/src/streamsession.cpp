@@ -955,8 +955,22 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 	if(event->isAutoRepeat())
 		return;
 
-	int button = key_map[Qt::Key(event->key())];
+	Qt::Key key = Qt::Key(event->key());
+	int button = key_map[key];
 	bool press_event = event->type() == QEvent::Type::KeyPress;
+
+	if(press_event)
+		keyboard_pressed_keys.insert(key);
+	else
+	{
+		keyboard_pressed_keys.remove(key);
+		// Keep the button held while another key mapped to it is still down.
+		for(const Qt::Key other : std::as_const(keyboard_pressed_keys))
+		{
+			if(key_map.value(other, -1) == button)
+				return;
+		}
+	}
 
 	switch(button)
 	{
@@ -1295,6 +1309,7 @@ void StreamSession::DpadSendFeedbackState()
 		{
 			chiaki_controller_state_set_idle(&state);
 			chiaki_controller_state_set_idle(&keyboard_state);
+			keyboard_pressed_keys.clear();
 		}
 	}
 	if((dpad_touch_shortcut1 || dpad_touch_shortcut2 || dpad_touch_shortcut3 || dpad_touch_shortcut4) && (!dpad_touch_shortcut1 || (state.buttons & dpad_touch_shortcut1)) && (!dpad_touch_shortcut2 || (state.buttons & dpad_touch_shortcut2)) && (!dpad_touch_shortcut3 || (state.buttons & dpad_touch_shortcut3)) && (!dpad_touch_shortcut4 || (state.buttons & dpad_touch_shortcut4)))
@@ -1351,6 +1366,7 @@ void StreamSession::SendFeedbackState()
 		{
 			chiaki_controller_state_set_idle(&state);
 			chiaki_controller_state_set_idle(&keyboard_state);
+			keyboard_pressed_keys.clear();
 		}
 	}
 	if((dpad_touch_shortcut1 || dpad_touch_shortcut2 || dpad_touch_shortcut3 || dpad_touch_shortcut4) && (!dpad_touch_shortcut1 || (state.buttons & dpad_touch_shortcut1)) && (!dpad_touch_shortcut2 || (state.buttons & dpad_touch_shortcut2)) && (!dpad_touch_shortcut3 || (state.buttons & dpad_touch_shortcut3)) && (!dpad_touch_shortcut4 || (state.buttons & dpad_touch_shortcut4)))

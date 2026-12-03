@@ -2424,7 +2424,7 @@ DialogView {
                                 Button {
                                     property bool firstInFocusChain: false
                                     property bool lastInFocusChain: index == (chiakiKeys.count - 1)
-                                    Layout.preferredWidth: 170
+                                    Layout.preferredWidth: 220
                                     Layout.preferredHeight: 52
                                     text: modelData.keyName
                                     Material.roundedScale: Material.SmallScale
@@ -2441,6 +2441,8 @@ DialogView {
                                         keyDialog.show({
                                             value: modelData.buttonValue,
                                             mappingIndex: index,
+                                            primaryKeyName: modelData.primaryKeyName,
+                                            secondaryKeyName: modelData.secondaryKeyName,
                                             callback: (name) => text = name,
                                         });
                                     }
@@ -3157,6 +3159,10 @@ DialogView {
             property int buttonValue
             property var buttonCallback
             property var keysIndex
+            // false: the next key pressed sets the main key; true: it sets the second key
+            property bool secondarySlot: false
+            property string primaryKeyName
+            property string secondaryKeyName
             parent: Overlay.overlay
             x: Math.round((root.width - width) / 2)
             y: Math.round((root.height - height) / 2)
@@ -3182,17 +3188,55 @@ DialogView {
                 buttonValue = opts.value;
                 buttonCallback = opts.callback;
                 keysIndex = opts.mappingIndex;
+                primaryKeyName = opts.primaryKeyName || "";
+                secondaryKeyName = opts.secondaryKeyName || "";
+                secondarySlot = false;
                 open();
             }
 
-            Label {
-                id: keyLabel
-                focus: true
-                text: qsTr("Press any key to configure button or click close")
-                Keys.onReleased: (event) => {
-                    var name = Chiaki.settings.changeControllerKey(keyDialog.buttonValue, event.key);
-                    keyDialog.buttonCallback(name);
-                    keyDialog.close();
+            ColumnLayout {
+                spacing: 15
+
+                Label {
+                    id: keyLabel
+                    focus: true
+                    text: keyDialog.secondarySlot
+                        ? qsTr("Press a key to set the SECOND key (now: %1)").arg(keyDialog.secondaryKeyName !== "" ? keyDialog.secondaryKeyName : qsTr("none"))
+                        : qsTr("Press a key to set the MAIN key (now: %1)").arg(keyDialog.primaryKeyName)
+                    Keys.onReleased: (event) => {
+                        var name = keyDialog.secondarySlot
+                            ? Chiaki.settings.changeControllerSecondaryKey(keyDialog.buttonValue, event.key)
+                            : Chiaki.settings.changeControllerKey(keyDialog.buttonValue, event.key);
+                        keyDialog.buttonCallback(name);
+                        keyDialog.close();
+                    }
+                }
+
+                RowLayout {
+                    spacing: 10
+
+                    // These buttons never take keyboard focus, so every key press still goes to keyLabel.
+                    Button {
+                        focusPolicy: Qt.NoFocus
+                        text: keyDialog.secondarySlot ? qsTr("Set main key instead") : qsTr("Set second key instead")
+                        Material.roundedScale: Material.SmallScale
+                        onClicked: {
+                            keyDialog.secondarySlot = !keyDialog.secondarySlot;
+                            keyLabel.forceActiveFocus(Qt.TabFocusReason);
+                        }
+                    }
+
+                    Button {
+                        focusPolicy: Qt.NoFocus
+                        text: qsTr("Remove second key")
+                        enabled: keyDialog.secondaryKeyName !== ""
+                        Material.roundedScale: Material.SmallScale
+                        onClicked: {
+                            var name = Chiaki.settings.clearControllerSecondaryKey(keyDialog.buttonValue);
+                            keyDialog.buttonCallback(name);
+                            keyDialog.close();
+                        }
+                    }
                 }
             }
         }

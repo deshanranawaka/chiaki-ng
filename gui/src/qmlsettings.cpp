@@ -1747,15 +1747,28 @@ void QmlSettings::deleteProfile(QString profile)
         settings->DeleteProfile(std::move(profile));
 }
 
+// Text for a key button: "Return", or "Return + Space" when it has a second key.
+static QString keyMappingDisplayName(Settings *settings, int button)
+{
+    QString name = QKeySequence(settings->GetControllerMapping().value(button)).toString();
+    auto secondary = settings->GetControllerSecondaryMapping();
+    if (secondary.contains(button))
+        name += " + " + QKeySequence(secondary.value(button)).toString();
+    return name;
+}
+
 QVariantList QmlSettings::controllerMapping() const
 {
     QVariantList out;
     auto key_map = settings->GetControllerMapping();
+    auto secondary_map = settings->GetControllerSecondaryMapping();
     for (auto it = key_map.cbegin(); it != key_map.cend(); ++it) {
         QVariantMap m;
         m["buttonName"] = Settings::GetChiakiControllerButtonName(it.key());
         m["buttonValue"] = it.key();
-        m["keyName"] = QKeySequence(it.value()).toString();
+        m["primaryKeyName"] = QKeySequence(it.value()).toString();
+        m["secondaryKeyName"] = secondary_map.contains(it.key()) ? QKeySequence(secondary_map.value(it.key())).toString() : QString();
+        m["keyName"] = keyMappingDisplayName(settings, it.key());
         out.append(m);
     }
     return out;
@@ -1866,7 +1879,25 @@ QString QmlSettings::changeControllerKey(int button, int key)
     Qt::Key qt_key = Qt::Key(key);
     settings->SetControllerButtonMapping(button, qt_key);
     emit controllerMappingChanged(); // Refresh the list, otherwise it still holds the old mapping and "Reset All Keys" may not update it
-    return QKeySequence(qt_key).toString();
+    return keyMappingDisplayName(settings, button);
+}
+
+QString QmlSettings::changeControllerSecondaryKey(int button, int key)
+{
+    Qt::Key qt_key = Qt::Key(key);
+    // A second key that is the same as the main key adds nothing, so treat it as removing the second key.
+    if (settings->GetControllerMapping().value(button) == qt_key)
+        qt_key = Qt::Key(0);
+    settings->SetControllerButtonSecondaryMapping(button, qt_key);
+    emit controllerMappingChanged();
+    return keyMappingDisplayName(settings, button);
+}
+
+QString QmlSettings::clearControllerSecondaryKey(int button)
+{
+    settings->SetControllerButtonSecondaryMapping(button, Qt::Key(0));
+    emit controllerMappingChanged();
+    return keyMappingDisplayName(settings, button);
 }
 
 void QmlSettings::setSettings(Settings *new_settings)

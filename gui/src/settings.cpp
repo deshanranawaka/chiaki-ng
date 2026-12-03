@@ -2403,6 +2403,78 @@ void Settings::SetControllerButtonMapping(int chiaki_button, Qt::Key key)
 	settings.setValue("keymap/" + button_name, QKeySequence(key).toString());
 }
 
+// Stored instead of a key when the user removed a second key, so the default does not come back.
+static const QString kNoSecondaryKey = QStringLiteral("none");
+
+void Settings::SetControllerButtonSecondaryMapping(int chiaki_button, Qt::Key key)
+{
+	auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
+	if(key == Qt::Key(0))
+		settings.setValue("keymap_secondary/" + button_name, kNoSecondaryKey);
+	else
+		settings.setValue("keymap_secondary/" + button_name, QKeySequence(key).toString());
+}
+
+QMap<int, Qt::Key> Settings::GetControllerSecondaryMapping()
+{
+	// Default second keys: WASD layout. They avoid every default main key and
+	// chiaki-ng's own shortcuts (F11, Ctrl+S/Z/M/O/Q), which is why Ctrl is not used.
+	// The D-pad has no default second key.
+	QMap<int, Qt::Key> result =
+	{
+		{CHIAKI_CONTROLLER_BUTTON_CROSS     , Qt::Key::Key_Space},
+		{CHIAKI_CONTROLLER_BUTTON_MOON      , Qt::Key::Key_E},
+		{CHIAKI_CONTROLLER_BUTTON_BOX       , Qt::Key::Key_R},
+		{CHIAKI_CONTROLLER_BUTTON_PYRAMID   , Qt::Key::Key_G},
+		{CHIAKI_CONTROLLER_BUTTON_L1        , Qt::Key::Key_Q},
+		{CHIAKI_CONTROLLER_BUTTON_R1        , Qt::Key::Key_Z},
+		{CHIAKI_CONTROLLER_ANALOG_BUTTON_L2 , Qt::Key::Key_Shift},
+		{CHIAKI_CONTROLLER_ANALOG_BUTTON_R2 , Qt::Key::Key_X},
+		{CHIAKI_CONTROLLER_BUTTON_L3        , Qt::Key::Key_V},
+		{CHIAKI_CONTROLLER_BUTTON_R3        , Qt::Key::Key_B},
+		{CHIAKI_CONTROLLER_BUTTON_OPTIONS   , Qt::Key::Key_P},
+		{CHIAKI_CONTROLLER_BUTTON_SHARE     , Qt::Key::Key_N},
+		{CHIAKI_CONTROLLER_BUTTON_TOUCHPAD  , Qt::Key::Key_Tab},
+		{CHIAKI_CONTROLLER_BUTTON_PS        , Qt::Key::Key_Home},
+		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP)   , Qt::Key::Key_W},
+		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN) , Qt::Key::Key_S},
+		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_DOWN) , Qt::Key::Key_A},
+		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_X_UP)   , Qt::Key::Key_D},
+		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_UP)  , Qt::Key::Key_I},
+		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_Y_DOWN), Qt::Key::Key_K},
+		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_DOWN), Qt::Key::Key_J},
+		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_RIGHT_X_UP)  , Qt::Key::Key_L}
+	};
+
+	// Then apply what the user set or removed. The primary mapping lists every button that can be mapped.
+	auto primary = GetControllerMapping();
+	for(auto chiaki_button : primary.keys())
+	{
+		auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
+		if(!settings.contains("keymap_secondary/" + button_name))
+			continue;
+		QString value = settings.value("keymap_secondary/" + button_name).toString();
+		QKeySequence seq(value);
+		Qt::Key key = (value == kNoSecondaryKey || seq.isEmpty()) ? Qt::Key(0) : seq[0].key();
+		if(key == Qt::Key(0) || key == Qt::Key_unknown)
+			result.remove(chiaki_button);
+		else
+			result[chiaki_button] = key;
+	}
+
+	// A key that is some button's main key always means that button, so drop it
+	// from the second keys. Then it is never shown for, or sent as, two buttons.
+	const auto main_keys = primary.values();
+	for(auto it = result.begin(); it != result.end(); )
+	{
+		if(main_keys.contains(it.value()))
+			it = result.erase(it);
+		else
+			++it;
+	}
+	return result;
+}
+
 QMap<int, Qt::Key> Settings::GetControllerMapping()
 {
 	// Initialize with default values
@@ -2488,13 +2560,22 @@ void Settings::ClearKeyMapping()
 		auto button_name = GetChiakiControllerButtonName(chiaki_button).replace(' ', '_').toLower();
 		if(settings.contains("keymap/" + button_name))
 			settings.remove("keymap/" + button_name);
+		if(settings.contains("keymap_secondary/" + button_name))
+			settings.remove("keymap_secondary/" + button_name);
 	}
 }
 
 QMap<Qt::Key, int> Settings::GetControllerMappingForDecoding()
 {
 	auto map = GetControllerMapping();
+	auto secondary = GetControllerSecondaryMapping();
 	QMap<Qt::Key, int> result;
+	// Second keys go in first, so if one key was set as both a main key and a
+	// second key, its main-key assignment wins.
+	for(auto it = secondary.begin(); it != secondary.end(); ++it)
+	{
+		result[it.value()] = it.key();
+	}
 	for(auto it = map.begin(); it != map.end(); ++it)
 	{
 		result[it.value()] = it.key();

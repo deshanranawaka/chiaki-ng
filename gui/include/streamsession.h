@@ -32,6 +32,7 @@
 #include "controllermanager.h"
 #include "settings.h"
 
+#include <QSet>
 #include <QObject>
 #include <QImage>
 #include <QMouseEvent>
@@ -294,6 +295,9 @@ class StreamSession : public QObject
 		bool mic_ring_overflow_logged = false;
 		QAtomicInteger<bool> mic_active = true;
 		QMap<Qt::Key, int> key_map;
+		// Mapped keys held down right now. With two keys per button, the button
+		// is released only when the last of its keys is released.
+		QSet<Qt::Key> keyboard_pressed_keys;
 		QElapsedTimer connect_timer;
 
 		void StartAudioOutDrainThread();
