@@ -831,6 +831,17 @@ void QmlSettings::setMouseAimSensitivity(int sensitivity)
     emit mouseAimSensitivityChanged();
 }
 
+bool QmlSettings::drivingModeEnabled() const
+{
+    return settings->GetDrivingModeEnabled();
+}
+
+void QmlSettings::setDrivingModeEnabled(bool enabled)
+{
+    settings->SetDrivingModeEnabled(enabled);
+    emit drivingModeEnabledChanged();
+}
+
 bool QmlSettings::keyboardEnabled() const
 {
     return settings->GetKeyboardEnabled();
@@ -2002,6 +2013,7 @@ void QmlSettings::refreshAllKeys()
     emit mouseTouchEnabledChanged();
     emit mouseAimEnabledChanged();
     emit mouseAimSensitivityChanged();
+    emit drivingModeEnabledChanged();
     emit keyboardEnabledChanged();
     emit dpadTouchEnabledChanged();
     emit iDROnFECFailureEnabledChanged();

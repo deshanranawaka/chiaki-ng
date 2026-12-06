@@ -1018,6 +1018,16 @@ void Settings::SetMouseAimSensitivity(int sensitivity)
 	settings.setValue("settings/mouse_aim_sensitivity", std::clamp(sensitivity, 1, 100));
 }
 
+bool Settings::GetDrivingModeEnabled() const
+{
+	return settings.value("settings/driving_mode_enabled", true).toBool();
+}
+
+void Settings::SetDrivingModeEnabled(bool enabled)
+{
+	settings.setValue("settings/driving_mode_enabled", enabled);
+}
+
 
 bool Settings::GetDpadTouchEnabled() const
 {
@@ -2439,24 +2449,25 @@ void Settings::SetControllerButtonSecondaryMapping(int chiaki_button, Qt::Key ke
 
 QMap<int, Qt::Key> Settings::GetControllerSecondaryMapping()
 {
-	// Default second keys: WASD layout. They avoid every default main key and
-	// chiaki-ng's own shortcuts (F11, Ctrl+S/Z/M/O/Q), which is why Ctrl is not used.
-	// The D-pad has no default second key.
+	// Default second keys: a PC-style layout (GTA-like) for keyboard and mouse.
+	// They avoid every default main key and chiaki-ng's own shortcuts
+	// (F11, Ctrl+S/Z/M/O/Q), which is why Ctrl is not used. L2 and R2 have no
+	// default second key: with mouse aim they are right and left click, and in
+	// driving mode (V) W and S press them. V is left free for driving mode.
+	// The D-pad has no default second key: the arrow keys are its main keys.
 	QMap<int, Qt::Key> result =
 	{
 		{CHIAKI_CONTROLLER_BUTTON_CROSS     , Qt::Key::Key_Space},
-		{CHIAKI_CONTROLLER_BUTTON_MOON      , Qt::Key::Key_E},
+		{CHIAKI_CONTROLLER_BUTTON_MOON      , Qt::Key::Key_X},
 		{CHIAKI_CONTROLLER_BUTTON_BOX       , Qt::Key::Key_R},
-		{CHIAKI_CONTROLLER_BUTTON_PYRAMID   , Qt::Key::Key_G},
-		{CHIAKI_CONTROLLER_BUTTON_L1        , Qt::Key::Key_Q},
-		{CHIAKI_CONTROLLER_BUTTON_R1        , Qt::Key::Key_Z},
-		{CHIAKI_CONTROLLER_ANALOG_BUTTON_L2 , Qt::Key::Key_Shift},
-		{CHIAKI_CONTROLLER_ANALOG_BUTTON_R2 , Qt::Key::Key_X},
-		{CHIAKI_CONTROLLER_BUTTON_L3        , Qt::Key::Key_V},
+		{CHIAKI_CONTROLLER_BUTTON_PYRAMID   , Qt::Key::Key_E},
+		{CHIAKI_CONTROLLER_BUTTON_L1        , Qt::Key::Key_Tab},
+		{CHIAKI_CONTROLLER_BUTTON_R1        , Qt::Key::Key_Q},
+		{CHIAKI_CONTROLLER_BUTTON_L3        , Qt::Key::Key_Shift},
 		{CHIAKI_CONTROLLER_BUTTON_R3        , Qt::Key::Key_B},
 		{CHIAKI_CONTROLLER_BUTTON_OPTIONS   , Qt::Key::Key_P},
 		{CHIAKI_CONTROLLER_BUTTON_SHARE     , Qt::Key::Key_N},
-		{CHIAKI_CONTROLLER_BUTTON_TOUCHPAD  , Qt::Key::Key_Tab},
+		{CHIAKI_CONTROLLER_BUTTON_TOUCHPAD  , Qt::Key::Key_M},
 		{CHIAKI_CONTROLLER_BUTTON_PS        , Qt::Key::Key_Home},
 		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP)   , Qt::Key::Key_W},
 		{static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN) , Qt::Key::Key_S},

@@ -448,6 +448,8 @@ class Settings : public QObject
 		void SetMouseAimEnabled(bool enabled);
 		int GetMouseAimSensitivity() const;		// 1 to 100
 		void SetMouseAimSensitivity(int sensitivity);
+		bool GetDrivingModeEnabled() const;		// V toggles driving mode: left stick up/down keys press R2/L2
+		void SetDrivingModeEnabled(bool enabled);
 
 		bool GetDpadTouchEnabled() const;
 		void SetDpadTouchEnabled(bool enabled);

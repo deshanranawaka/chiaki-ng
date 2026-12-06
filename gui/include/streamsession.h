@@ -98,6 +98,7 @@ class SdeckHapticsWorker;
 		bool mouse_touch_enabled;
 		bool mouse_aim_enabled;
 		int mouse_aim_sensitivity;
+		bool driving_mode_enabled;
 		bool enable_dualsense;
 		bool auto_regist;
 		float haptic_override;
@@ -160,6 +161,7 @@ class StreamSession : public QObject
 	Q_PROPERTY(double measuredBitrate READ GetMeasuredBitrate NOTIFY MeasuredBitrateChanged)
 	Q_PROPERTY(double averagePacketLoss READ GetAveragePacketLoss NOTIFY AveragePacketLossChanged)
 	Q_PROPERTY(bool muted READ GetMuted WRITE SetMuted NOTIFY MutedChanged)
+	Q_PROPERTY(bool drivingMode READ GetDrivingMode NOTIFY DrivingModeChanged)
 	Q_PROPERTY(bool cantDisplay READ GetCantDisplay NOTIFY CantDisplayChanged)
 	Q_PROPERTY(int framesLost READ GetFramesLost NOTIFY FramesLostChanged)
 
@@ -303,6 +305,11 @@ class StreamSession : public QObject
 
 		// Mouse aim: mouse movement turns into right stick deflection, mouse buttons into triggers.
 		bool mouse_aim_enabled = false;
+		// Driving mode: V switches the keys of left stick up/down to R2/L2 (accelerate/brake).
+		bool driving_mode_enabled = false;
+		bool driving_mode = false;
+		void SetDrivingMode(bool on);
+		int DrivingModeButton(int button) const;
 		double mouse_aim_gain = 0.1;			// stick deflection (0..1) per pixel moved in one tick
 		ChiakiControllerState mouse_aim_state;
 		QTimer *mouse_aim_timer = nullptr;
@@ -389,6 +396,7 @@ class StreamSession : public QObject
 		void HandleMousePressEvent(QMouseEvent *event);
 		void HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal height);
 		bool MouseAimEnabled() const { return mouse_aim_enabled; }
+		bool GetDrivingMode() const { return driving_mode; }
 		// Relative mouse movement in pixels, while mouse aim is on.
 		void HandleMouseAimMove(double dx, double dy);
 #if CHIAKI_GUI_ENABLE_SPEEX
@@ -417,6 +425,7 @@ class StreamSession : public QObject
 		void AveragePacketLossChanged();
 		void FramesLostChanged();
 		void MutedChanged();
+		void DrivingModeChanged();
 		void CantDisplayChanged(bool cant_display);
 		void FecFailure();
 

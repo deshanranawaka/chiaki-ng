@@ -303,6 +303,44 @@ Item {
         }
     }
 
+    Label {
+        id: drivingModeIndicator
+        anchors {
+            left: parent.left
+            top: parent.top
+            margins: 20
+        }
+        padding: 8
+        text: Chiaki.session && Chiaki.session.drivingMode ? qsTr("DRIVING  (V: on foot)") : qsTr("ON FOOT")
+        font.bold: true
+        font.pixelSize: 18
+        color: "white"
+        background: Rectangle {
+            color: Chiaki.session && Chiaki.session.drivingMode ? Material.accent : "#606060"
+            opacity: 0.8
+            radius: 6
+        }
+        // Stays up while driving; "ON FOOT" shows briefly after switching back.
+        opacity: Chiaki.session && (Chiaki.session.drivingMode || drivingModeOffTimer.running) ? 1.0 : 0.0
+        visible: opacity > 0
+
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+        Timer {
+            id: drivingModeOffTimer
+            interval: 1500
+        }
+
+        Connections {
+            target: Chiaki.session
+            function onDrivingModeChanged() {
+                if (!Chiaki.session.drivingMode)
+                    drivingModeOffTimer.restart();
+                Chiaki.window.requestOverlayUpdate();
+            }
+        }
+    }
+
     Component {
         id: streamStatsContent
         Item {

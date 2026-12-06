@@ -83,6 +83,7 @@ class QmlSettings : public QObject
     Q_PROPERTY(bool mouseTouchEnabled READ mouseTouchEnabled WRITE setMouseTouchEnabled NOTIFY mouseTouchEnabledChanged)
     Q_PROPERTY(bool mouseAimEnabled READ mouseAimEnabled WRITE setMouseAimEnabled NOTIFY mouseAimEnabledChanged)
     Q_PROPERTY(int mouseAimSensitivity READ mouseAimSensitivity WRITE setMouseAimSensitivity NOTIFY mouseAimSensitivityChanged)
+    Q_PROPERTY(bool drivingModeEnabled READ drivingModeEnabled WRITE setDrivingModeEnabled NOTIFY drivingModeEnabledChanged)
     Q_PROPERTY(bool keyboardEnabled READ keyboardEnabled WRITE setKeyboardEnabled NOTIFY keyboardEnabledChanged)
     Q_PROPERTY(bool dpadTouchEnabled READ dpadTouchEnabled WRITE setDpadTouchEnabled NOTIFY dpadTouchEnabledChanged)
     Q_PROPERTY(bool iDROnFECFailureEnabled READ iDROnFECFailureEnabled WRITE setIDROnFECFailureEnabled NOTIFY iDROnFECFailureEnabledChanged)
@@ -552,6 +553,8 @@ public:
     void setMouseAimEnabled(bool enabled);
     int mouseAimSensitivity() const;
     void setMouseAimSensitivity(int sensitivity);
+    bool drivingModeEnabled() const;
+    void setDrivingModeEnabled(bool enabled);
 
     bool keyboardEnabled() const;
     void setKeyboardEnabled(bool enabled);
@@ -691,6 +694,7 @@ signals:
     void mouseTouchEnabledChanged();
     void mouseAimEnabledChanged();
     void mouseAimSensitivityChanged();
+    void drivingModeEnabledChanged();
     void keyboardEnabledChanged();
     void dpadTouchEnabledChanged();
     void dpadTouchIncrementChanged();

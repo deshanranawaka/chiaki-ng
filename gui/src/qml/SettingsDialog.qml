@@ -2434,6 +2434,16 @@ DialogView {
                             onMoved: Chiaki.settings.mouseAimSensitivity = value
                             onActiveFocusChanged: if (activeFocus) keysFlick.ensureItemVisible(this)
                         }
+                        CheckBox {
+                            text: qsTr("Driving mode key (V): W / S accelerate / brake")
+                            checked: Chiaki.settings.drivingModeEnabled
+                            onToggled: Chiaki.settings.drivingModeEnabled = checked
+                            Layout.alignment: Qt.AlignRight
+                            Material.roundedScale: Material.SmallScale
+                            Material.background: visualFocus ? Material.accent : undefined
+                            onActiveFocusChanged: if (activeFocus) keysFlick.ensureItemVisible(this)
+                            Keys.onReturnPressed: { toggle(); toggled(); }
+                        }
                         Repeater {
                             id: chiakiKeys
                             model: Chiaki.settings.controllerMapping

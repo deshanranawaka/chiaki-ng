@@ -316,6 +316,7 @@ StreamSessionConnectInfo::StreamSessionConnectInfo(
 	this->mouse_touch_enabled = settings->GetMouseTouchEnabled();
 	this->mouse_aim_enabled = settings->GetMouseAimEnabled();
 	this->mouse_aim_sensitivity = settings->GetMouseAimSensitivity();
+	this->driving_mode_enabled = settings->GetDrivingModeEnabled();
 	this->enable_keyboard = false;
 	this->enable_dualsense = true;
 	this->enable_idr_on_fec_failure = settings->GetIDROnFECFailureEnabled();
@@ -476,6 +477,7 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 	audio_buffer_size = connect_info.audio_buffer_size;
 	mouse_touch_enabled = connect_info.mouse_touch_enabled;
 	mouse_aim_enabled = connect_info.mouse_aim_enabled;
+	driving_mode_enabled = connect_info.driving_mode_enabled;
 	// Sensitivity 30: about 1000 pixels per second pushes the stick all the way.
 	mouse_aim_gain = std::clamp(connect_info.mouse_aim_sensitivity, 1, 100) / 300.0;
 	keyboard_controller_enabled = connect_info.keyboard_controller_enabled;
@@ -1054,10 +1056,56 @@ void StreamSession::MouseAimTick()
 	SendFeedbackState();
 }
 
+int StreamSession::DrivingModeButton(int button) const
+{
+	if(!driving_mode)
+		return button;
+	if(button == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP))
+		return CHIAKI_CONTROLLER_ANALOG_BUTTON_R2;
+	if(button == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN))
+		return CHIAKI_CONTROLLER_ANALOG_BUTTON_L2;
+	return button;
+}
+
+void StreamSession::SetDrivingMode(bool on)
+{
+	if(driving_mode == on)
+		return;
+	// Let go of whatever the up/down keys were pressing, so nothing stays stuck
+	// when they change meaning. Holding the key again presses the new button.
+	keyboard_state.left_y = 0;
+	keyboard_state.l2_state = 0;
+	keyboard_state.r2_state = 0;
+	for(auto it = keyboard_pressed_keys.begin(); it != keyboard_pressed_keys.end(); )
+	{
+		int b = key_map.value(*it, -1);
+		if(b == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_UP)
+				|| b == static_cast<int>(ControllerButtonExt::ANALOG_STICK_LEFT_Y_DOWN)
+				|| b == CHIAKI_CONTROLLER_ANALOG_BUTTON_L2
+				|| b == CHIAKI_CONTROLLER_ANALOG_BUTTON_R2)
+			it = keyboard_pressed_keys.erase(it);
+		else
+			++it;
+	}
+	driving_mode = on;
+	CHIAKI_LOGI(GetChiakiLog(), "Driving mode %s", on ? "on" : "off");
+	SendFeedbackState();
+	emit DrivingModeChanged();
+}
+
 void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 {
 	if(!keyboard_controller_enabled)
 		return;
+
+	// V toggles driving mode. It is checked first, so V does nothing else while this is on.
+	if(driving_mode_enabled && event->key() == Qt::Key_V)
+	{
+		if(event->type() == QEvent::Type::KeyPress && !event->isAutoRepeat())
+			SetDrivingMode(!driving_mode);
+		return;
+	}
+
 	if(key_map.contains(Qt::Key(event->key())) == false)
 		return;
 
@@ -1065,18 +1113,20 @@ void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 		return;
 
 	Qt::Key key = Qt::Key(event->key());
-	int button = key_map[key];
+	int button = DrivingModeButton(key_map[key]);
 	bool press_event = event->type() == QEvent::Type::KeyPress;
 
 	if(press_event)
 		keyboard_pressed_keys.insert(key);
 	else
 	{
-		keyboard_pressed_keys.remove(key);
+		// A key let go after a mode switch was already released by SetDrivingMode.
+		if(!keyboard_pressed_keys.remove(key))
+			return;
 		// Keep the button held while another key mapped to it is still down.
 		for(const Qt::Key other : std::as_const(keyboard_pressed_keys))
 		{
-			if(key_map.value(other, -1) == button)
+			if(DrivingModeButton(key_map.value(other, -1)) == button)
 				return;
 		}
 	}
