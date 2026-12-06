@@ -8,6 +8,8 @@
 #include <QKeySequence>
 #include <QCoreApplication>
 
+#include <algorithm>
+
 #include <chiaki/config.h>
 
 #define SETTINGS_VERSION 2
@@ -994,6 +996,26 @@ bool Settings::GetMouseTouchEnabled() const
 void Settings::SetMouseTouchEnabled(bool enabled)
 {
 	settings.setValue("settings/mouse_touch_enabled", enabled);
+}
+
+bool Settings::GetMouseAimEnabled() const
+{
+	return settings.value("settings/mouse_aim_enabled", false).toBool();
+}
+
+void Settings::SetMouseAimEnabled(bool enabled)
+{
+	settings.setValue("settings/mouse_aim_enabled", enabled);
+}
+
+int Settings::GetMouseAimSensitivity() const
+{
+	return std::clamp(settings.value("settings/mouse_aim_sensitivity", 30).toInt(), 1, 100);
+}
+
+void Settings::SetMouseAimSensitivity(int sensitivity)
+{
+	settings.setValue("settings/mouse_aim_sensitivity", std::clamp(sensitivity, 1, 100));
 }
 
 

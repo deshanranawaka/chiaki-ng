@@ -96,6 +96,8 @@ class SdeckHapticsWorker;
 		bool enable_keyboard;
 		bool keyboard_controller_enabled;
 		bool mouse_touch_enabled;
+		bool mouse_aim_enabled;
+		int mouse_aim_sensitivity;
 		bool enable_dualsense;
 		bool auto_regist;
 		float haptic_override;
@@ -298,6 +300,17 @@ class StreamSession : public QObject
 		// Mapped keys held down right now. With two keys per button, the button
 		// is released only when the last of its keys is released.
 		QSet<Qt::Key> keyboard_pressed_keys;
+
+		// Mouse aim: mouse movement turns into right stick deflection, mouse buttons into triggers.
+		bool mouse_aim_enabled = false;
+		double mouse_aim_gain = 0.1;			// stick deflection (0..1) per pixel moved in one tick
+		ChiakiControllerState mouse_aim_state;
+		QTimer *mouse_aim_timer = nullptr;
+		double mouse_aim_dx = 0.0, mouse_aim_dy = 0.0;	// pixels moved since the last tick
+		double mouse_aim_vx = 0.0, mouse_aim_vy = 0.0;	// smoothed stick values
+		void MouseAimTick();
+		void HandleMouseAimButton(QMouseEvent *event, bool press);
+		void ResetMouseAim();
 		QElapsedTimer connect_timer;
 
 		void StartAudioOutDrainThread();
@@ -375,6 +388,9 @@ class StreamSession : public QObject
 		void HandleMouseReleaseEvent(QMouseEvent *event);
 		void HandleMousePressEvent(QMouseEvent *event);
 		void HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal height);
+		bool MouseAimEnabled() const { return mouse_aim_enabled; }
+		// Relative mouse movement in pixels, while mouse aim is on.
+		void HandleMouseAimMove(double dx, double dy);
 #if CHIAKI_GUI_ENABLE_SPEEX
 		bool ProcessMicFrame(int16_t *echo_buf);
 #endif

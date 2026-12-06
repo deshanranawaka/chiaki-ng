@@ -30,6 +30,8 @@ extern "C" {
 #include <QStandardPaths>
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QCursor>
+#include <QScreen>
 #include <QFile>
 #include <QWidget>
 #include <QLabel>
@@ -2754,8 +2756,40 @@ void QmlMainWindow::setKeepVideo(bool keep)
     emit keepVideoChanged();
 }
 
+void QmlMainWindow::handleMouseAimMove(QMouseEvent *event)
+{
+    if (!isActive()) {
+        mouse_aim_have_last = false;
+        return;
+    }
+    if (cursor().shape() != Qt::BlankCursor)
+        setCursor(Qt::BlankCursor);
+
+    const QPointF pos = event->globalPosition();
+    if (!mouse_aim_have_last) {
+        // First movement since the stream got focus: only note where the cursor is.
+        mouse_aim_last = pos;
+        mouse_aim_have_last = true;
+        return;
+    }
+    const QPointF delta = pos - mouse_aim_last;
+    mouse_aim_last = pos;
+    if (!delta.isNull())
+        session->HandleMouseAimMove(delta.x(), delta.y());
+
+    // Keep the hidden cursor near the middle of the window, so it never stops at a screen
+    // edge or leaves the window. Moving it back creates one more move event at the centre,
+    // which gives no movement because mouse_aim_last is set to the centre as well.
+    const QPoint center = mapToGlobal(QPoint(width() / 2, height() / 2));
+    if (qAbs(pos.x() - center.x()) > width() / 4 || qAbs(pos.y() - center.y()) > height() / 4) {
+        QCursor::setPos(screen(), center);
+        mouse_aim_last = QPointF(center);
+    }
+}
+
 void QmlMainWindow::grabInput()
 {
+    mouse_aim_have_last = false;
     setCursor(Qt::ArrowCursor);
     grab_input++;
     if (session)
@@ -2767,6 +2801,7 @@ void QmlMainWindow::releaseInput()
     if (!grab_input)
         return;
     grab_input--;
+    mouse_aim_have_last = false;
     if (!grab_input && has_video && settings->GetHideCursor())
         setCursor(Qt::BlankCursor);
     if (session)
@@ -7710,7 +7745,9 @@ bool QmlMainWindow::event(QEvent *event)
         if (static_cast<QMouseEvent*>(event)->source() != Qt::MouseEventNotSynthesized)
             return true;
         if (session && !grab_input) {
-            if (event->type() == QEvent::MouseMove)
+            if (event->type() == QEvent::MouseMove && session->MouseAimEnabled())
+                handleMouseAimMove(static_cast<QMouseEvent*>(event));
+            else if (event->type() == QEvent::MouseMove)
                 session->HandleMouseMoveEvent(static_cast<QMouseEvent*>(event), width(), height());
             else if (event->type() == QEvent::MouseButtonPress)
                 session->HandleMousePressEvent(static_cast<QMouseEvent*>(event));
@@ -7721,6 +7758,12 @@ bool QmlMainWindow::event(QEvent *event)
         QGuiApplication::sendEvent(quick_window, event);
         break;
     case QEvent::MouseButtonDblClick:
+        // With mouse aim, a quick second click is a second shot, not a fullscreen toggle.
+        // Qt delivers that second press as this event, so pass it on as a press.
+        if (session && !grab_input && session->MouseAimEnabled()) {
+            session->HandleMousePressEvent(static_cast<QMouseEvent*>(event));
+            return true;
+        }
         if(!settings->GetFullscreenDoubleClickEnabled())
             break;
         if (session && !grab_input) {

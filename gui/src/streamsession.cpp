@@ -17,6 +17,7 @@
 #include <atomic>
 
 #include <algorithm>
+#include <cmath>
 
 #include <cstring>
 
@@ -46,6 +47,16 @@
 #endif
 #if CHIAKI_GUI_ENABLE_SPEEX
 #define ECHO_QUEUE_MAX 40
+
+// Mouse aim
+#define MOUSE_AIM_TICK_MS 8
+// Games ignore small stick movements (their deadzone). Any mouse movement starts
+// the stick at least this far out, so slow mouse movement still turns the camera.
+#define MOUSE_AIM_DEADZONE 0.15
+// Below this smoothed value the stick returns to the centre.
+#define MOUSE_AIM_STOP 0.03
+// How much of the previous tick's stick value carries over (smooths out mouse polling gaps).
+#define MOUSE_AIM_SMOOTHING 0.35
 #endif
 
 #if CHIAKI_GUI_ENABLE_STEAMDECK_NATIVE
@@ -303,6 +314,8 @@ StreamSessionConnectInfo::StreamSessionConnectInfo(
 	const bool keyboard_controller_enabled_setting = settings->GetKeyboardEnabled();
 	this->keyboard_controller_enabled = keyboard_controller_enabled_setting;
 	this->mouse_touch_enabled = settings->GetMouseTouchEnabled();
+	this->mouse_aim_enabled = settings->GetMouseAimEnabled();
+	this->mouse_aim_sensitivity = settings->GetMouseAimSensitivity();
 	this->enable_keyboard = false;
 	this->enable_dualsense = true;
 	this->enable_idr_on_fec_failure = settings->GetIDROnFECFailureEnabled();
@@ -462,6 +475,9 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 #endif
 	audio_buffer_size = connect_info.audio_buffer_size;
 	mouse_touch_enabled = connect_info.mouse_touch_enabled;
+	mouse_aim_enabled = connect_info.mouse_aim_enabled;
+	// Sensitivity 30: about 1000 pixels per second pushes the stick all the way.
+	mouse_aim_gain = std::clamp(connect_info.mouse_aim_sensitivity, 1, 100) / 300.0;
 	keyboard_controller_enabled = connect_info.keyboard_controller_enabled;
 	host = connect_info.host;
 	QByteArray host_str = connect_info.host.toUtf8();
@@ -514,6 +530,14 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 
 	chiaki_controller_state_set_idle(&keyboard_state);
 	chiaki_controller_state_set_idle(&touch_state);
+	chiaki_controller_state_set_idle(&mouse_aim_state);
+	if(mouse_aim_enabled)
+	{
+		mouse_aim_timer = new QTimer(this);
+		mouse_aim_timer->setTimerType(Qt::PreciseTimer);
+		connect(mouse_aim_timer, &QTimer::timeout, this, &StreamSession::MouseAimTick);
+		mouse_aim_timer->start(MOUSE_AIM_TICK_MS);
+	}
 	touch_tracker=QMap<int, uint8_t>();
 	mouse_touch_id=-1;
 	dpad_touch_id =-1;
@@ -900,6 +924,11 @@ void StreamSession::GoHome()
 
 void StreamSession::HandleMousePressEvent(QMouseEvent *event)
 {
+	if(mouse_aim_enabled)
+	{
+		HandleMouseAimButton(event, true);
+		return;
+	}
 	if(!mouse_touch_enabled)
 		return;
 	// left button for touchpad gestures, others => touchpad click
@@ -910,6 +939,11 @@ void StreamSession::HandleMousePressEvent(QMouseEvent *event)
 
 void StreamSession::HandleMouseReleaseEvent(QMouseEvent *event)
 {
+	if(mouse_aim_enabled)
+	{
+		HandleMouseAimButton(event, false);
+		return;
+	}
 	if(!mouse_touch_enabled)
 		return;
 	// left button => end of touchpad gesture
@@ -927,7 +961,8 @@ void StreamSession::HandleMouseReleaseEvent(QMouseEvent *event)
 
 void StreamSession::HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal height)
 {
-	if(!mouse_touch_enabled)
+	// With mouse aim on, the window sends relative movement to HandleMouseAimMove instead.
+	if(mouse_aim_enabled || !mouse_touch_enabled)
 		return;
 	// left button with move => touchpad gesture, otherwise ignore
 	if (event->buttons() == Qt::LeftButton)
@@ -942,6 +977,80 @@ void StreamSession::HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal 
 		else
 			mouse_touch_id=chiaki_controller_state_start_touch(&keyboard_state, (uint16_t)psx, (uint16_t)psy);	
 	}
+	SendFeedbackState();
+}
+
+void StreamSession::HandleMouseAimButton(QMouseEvent *event, bool press)
+{
+	switch(event->button())
+	{
+		case Qt::LeftButton:		// shoot
+			mouse_aim_state.r2_state = press ? 0xff : 0;
+			break;
+		case Qt::RightButton:		// aim down sights
+			mouse_aim_state.l2_state = press ? 0xff : 0;
+			break;
+		case Qt::MiddleButton:
+			if(press)
+				mouse_aim_state.buttons |= CHIAKI_CONTROLLER_BUTTON_R3;
+			else
+				mouse_aim_state.buttons &= ~CHIAKI_CONTROLLER_BUTTON_R3;
+			break;
+		case Qt::BackButton:		// lower side button
+			if(press)
+				mouse_aim_state.buttons |= CHIAKI_CONTROLLER_BUTTON_L1;
+			else
+				mouse_aim_state.buttons &= ~CHIAKI_CONTROLLER_BUTTON_L1;
+			break;
+		case Qt::ForwardButton:		// upper side button
+			if(press)
+				mouse_aim_state.buttons |= CHIAKI_CONTROLLER_BUTTON_R1;
+			else
+				mouse_aim_state.buttons &= ~CHIAKI_CONTROLLER_BUTTON_R1;
+			break;
+		default:
+			return;
+	}
+	SendFeedbackState();
+}
+
+void StreamSession::HandleMouseAimMove(double dx, double dy)
+{
+	if(!mouse_aim_enabled)
+		return;
+	mouse_aim_dx += dx;
+	mouse_aim_dy += dy;
+}
+
+void StreamSession::ResetMouseAim()
+{
+	mouse_aim_dx = mouse_aim_dy = 0.0;
+	mouse_aim_vx = mouse_aim_vy = 0.0;
+	chiaki_controller_state_set_idle(&mouse_aim_state);
+}
+
+void StreamSession::MouseAimTick()
+{
+	// How far the stick is pushed follows how fast the mouse moved during this tick.
+	const double target_x = mouse_aim_dx * mouse_aim_gain;
+	const double target_y = mouse_aim_dy * mouse_aim_gain;
+	mouse_aim_dx = mouse_aim_dy = 0.0;
+	mouse_aim_vx = MOUSE_AIM_SMOOTHING * mouse_aim_vx + (1.0 - MOUSE_AIM_SMOOTHING) * target_x;
+	mouse_aim_vy = MOUSE_AIM_SMOOTHING * mouse_aim_vy + (1.0 - MOUSE_AIM_SMOOTHING) * target_y;
+
+	auto to_axis = [](double v) -> int16_t {
+		double mag = std::fabs(v);
+		if(mag < MOUSE_AIM_STOP)
+			return 0;
+		mag = MOUSE_AIM_DEADZONE + (1.0 - MOUSE_AIM_DEADZONE) * std::min(mag, 1.0);
+		return static_cast<int16_t>(std::lround((v < 0 ? -mag : mag) * 0x7fff));
+	};
+	const int16_t x = to_axis(mouse_aim_vx);
+	const int16_t y = to_axis(mouse_aim_vy);
+	if(x == mouse_aim_state.right_x && y == mouse_aim_state.right_y)
+		return;
+	mouse_aim_state.right_x = x;
+	mouse_aim_state.right_y = y;
 	SendFeedbackState();
 }
 
@@ -1298,6 +1407,7 @@ void StreamSession::DpadSendFeedbackState()
 	chiaki_controller_state_or(&state, &state, &sdeck_state);
 #endif
 	chiaki_controller_state_or(&state, &state, &keyboard_state);
+	chiaki_controller_state_or(&state, &state, &mouse_aim_state);
 	chiaki_controller_state_or(&state, &state, &touch_state);
 
 	if(input_block)
@@ -1310,6 +1420,7 @@ void StreamSession::DpadSendFeedbackState()
 			chiaki_controller_state_set_idle(&state);
 			chiaki_controller_state_set_idle(&keyboard_state);
 			keyboard_pressed_keys.clear();
+			ResetMouseAim();
 		}
 	}
 	if((dpad_touch_shortcut1 || dpad_touch_shortcut2 || dpad_touch_shortcut3 || dpad_touch_shortcut4) && (!dpad_touch_shortcut1 || (state.buttons & dpad_touch_shortcut1)) && (!dpad_touch_shortcut2 || (state.buttons & dpad_touch_shortcut2)) && (!dpad_touch_shortcut3 || (state.buttons & dpad_touch_shortcut3)) && (!dpad_touch_shortcut4 || (state.buttons & dpad_touch_shortcut4)))
@@ -1355,6 +1466,7 @@ void StreamSession::SendFeedbackState()
 	chiaki_controller_state_or(&state, &state, &sdeck_state);
 #endif
 	chiaki_controller_state_or(&state, &state, &keyboard_state);
+	chiaki_controller_state_or(&state, &state, &mouse_aim_state);
 	chiaki_controller_state_or(&state, &state, &touch_state);
 
 	if(input_block)
@@ -1367,6 +1479,7 @@ void StreamSession::SendFeedbackState()
 			chiaki_controller_state_set_idle(&state);
 			chiaki_controller_state_set_idle(&keyboard_state);
 			keyboard_pressed_keys.clear();
+			ResetMouseAim();
 		}
 	}
 	if((dpad_touch_shortcut1 || dpad_touch_shortcut2 || dpad_touch_shortcut3 || dpad_touch_shortcut4) && (!dpad_touch_shortcut1 || (state.buttons & dpad_touch_shortcut1)) && (!dpad_touch_shortcut2 || (state.buttons & dpad_touch_shortcut2)) && (!dpad_touch_shortcut3 || (state.buttons & dpad_touch_shortcut3)) && (!dpad_touch_shortcut4 || (state.buttons & dpad_touch_shortcut4)))

@@ -265,6 +265,8 @@ private:
     void refreshPendingFrameAge();
     void snapshotPendingFrame();
     bool handleShortcut(QKeyEvent *event);
+    // Mouse aim: turns cursor movement into relative movement for the stream session.
+    void handleMouseAimMove(QMouseEvent *event);
     bool event(QEvent *event) override;
     QObject *focusObject() const override;
     void updateQueueDepthAverage(int depth);
@@ -314,6 +316,8 @@ private:
     bool keep_video = false;
     RenderBackend render_backend = RenderBackend::Vulkan;
     int grab_input = 0;
+    bool mouse_aim_have_last = false;
+    QPointF mouse_aim_last;
     int dropped_frames = 0;
     bool is_window_adjustable = false;
     bool is_stream_window_adjustable = false;

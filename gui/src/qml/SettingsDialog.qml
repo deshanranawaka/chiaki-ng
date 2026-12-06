@@ -2408,6 +2408,32 @@ DialogView {
                                 }
                             }
                         }
+                        CheckBox {
+                            text: qsTr("Mouse aim (shooting)")
+                            checked: Chiaki.settings.mouseAimEnabled
+                            onToggled: Chiaki.settings.mouseAimEnabled = checked
+                            Layout.alignment: Qt.AlignRight
+                            Material.roundedScale: Material.SmallScale
+                            Material.background: visualFocus ? Material.accent : undefined
+                            onActiveFocusChanged: if (activeFocus) keysFlick.ensureItemVisible(this)
+                            Keys.onReturnPressed: { toggle(); toggled(); }
+                        }
+                        Label {
+                            Layout.alignment: Qt.AlignRight
+                            text: qsTr("Mouse sensitivity: %1").arg(mouseAimSensitivitySlider.value)
+                            enabled: Chiaki.settings.mouseAimEnabled
+                        }
+                        C.Slider {
+                            id: mouseAimSensitivitySlider
+                            Layout.preferredWidth: 220
+                            from: 1
+                            to: 100
+                            stepSize: 1
+                            value: Chiaki.settings.mouseAimSensitivity
+                            enabled: Chiaki.settings.mouseAimEnabled
+                            onMoved: Chiaki.settings.mouseAimSensitivity = value
+                            onActiveFocusChanged: if (activeFocus) keysFlick.ensureItemVisible(this)
+                        }
                         Repeater {
                             id: chiakiKeys
                             model: Chiaki.settings.controllerMapping

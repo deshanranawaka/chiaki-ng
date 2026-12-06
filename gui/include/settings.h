@@ -443,6 +443,12 @@ class Settings : public QObject
 		bool GetMouseTouchEnabled() const;
 		void SetMouseTouchEnabled(bool enabled);
 
+		// Mouse aim: mouse movement drives the right stick, mouse buttons press triggers.
+		bool GetMouseAimEnabled() const;
+		void SetMouseAimEnabled(bool enabled);
+		int GetMouseAimSensitivity() const;		// 1 to 100
+		void SetMouseAimSensitivity(int sensitivity);
+
 		bool GetDpadTouchEnabled() const;
 		void SetDpadTouchEnabled(bool enabled);
 
